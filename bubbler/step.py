@@ -8,16 +8,27 @@ import os
 import shutil
 import subprocess
 import sys
+import zipfile
 
 from . import syspython
+from .common import VERSION
 
-STEP_PIN = "build123d>=0.10"
+STEP_PIN = "cadquery-ocp-novtk==7.9.3.*"
+PACK_REPO = "InPoint-Automation/The-Bubbler"
+PACK_ZIP = "Bubbler-3dpack-windows.zip"
+PACK_TOP = "3dpack"
+VERSION_FILE = "BUBBLER_VERSION"
+_NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 
 _PRISTINE_ENV = dict(os.environ)
 
 
 def _linux():
     return sys.platform.startswith("linux")
+
+
+def _windows():
+    return sys.platform.startswith("win")
 
 
 def step_root():
@@ -30,6 +41,15 @@ def venv_dir():
 
 def cache_dir():
     return os.path.join(step_root(), "cache")
+
+
+def runtime_dir():
+    return os.path.join(step_root(), "runtime")
+
+
+def pack_url(version=VERSION):
+    return "https://github.com/%s/releases/download/v%s/%s" % (
+        PACK_REPO, version, PACK_ZIP)
 
 
 def venv_python():
@@ -74,11 +94,188 @@ def worker_script():
     return None
 
 
+def worker_python():
+    if _windows():
+        return os.path.join(runtime_dir(), "python.exe")
+    return venv_python()
+
+
+def pack_version():
+    try:
+        with open(os.path.join(runtime_dir(), VERSION_FILE),
+                  encoding="utf-8") as f:
+            return f.read().strip() or None
+    except OSError:
+        return None
+
+
+def is_stale():
+    """Windows pack from another Bubbler version."""
+    return (_windows() and os.path.exists(worker_python())
+            and pack_version() != VERSION)
+
+
 def is_installed():
-    return os.path.exists(venv_python()) and worker_script() is not None
+    if not os.path.exists(worker_python()) or worker_script() is None:
+        return False
+    return not is_stale()
+
+
+def selftest(on_line=None):
+    wk = worker_script()
+    if not wk:
+        return False, "step_worker.py missing from this build"
+    try:
+        r = subprocess.run([worker_python(), "-u", wk, "--selftest"],
+                           env=_child_env(), capture_output=True, text=True,
+                           timeout=180, creationflags=_NO_WINDOW)
+    except (OSError, subprocess.SubprocessError) as e:
+        return False, "3D pack does not start: %s" % e
+    tail = ((r.stdout or "") + (r.stderr or "")).strip().splitlines()[-1:]
+    if on_line and tail:
+        on_line(tail[0])
+    if r.returncode != 0:
+        return False, "3D pack self-test failed: %s" % (
+            tail[0] if tail else r.returncode)
+    return True, "installed"
 
 
 def install(on_line=None):
+    if _windows():
+        return _install_download(on_line)
+    return _install_venv(on_line)
+
+
+def _sha256(path):
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def _fetch(url, dst, on_line=None):
+    import urllib.request
+    req = urllib.request.Request(url, headers={"User-Agent": "Bubbler"})
+    tmp = dst + ".part"
+    with urllib.request.urlopen(req, timeout=60) as r:
+        size = int(r.headers.get("Content-Length") or 0)
+        done, shown = 0, -1
+        with open(tmp, "wb") as f:
+            while True:
+                chunk = r.read(1 << 20)
+                if not chunk:
+                    break
+                f.write(chunk)
+                done += len(chunk)
+                mb = done >> 20
+                if on_line and mb // 5 != shown:
+                    shown = mb // 5
+                    on_line("Downloading 3D pack: %d / %d MB"
+                            % (mb, size >> 20))
+    if size and done != size:
+        os.remove(tmp)
+        raise RuntimeError("incomplete download (%d of %d bytes)"
+                           % (done, size))
+    os.replace(tmp, dst)
+
+
+def _expected_sha(sha_file):
+    with open(sha_file, encoding="utf-8") as f:
+        word = (f.read().split() or [""])[0].lower()
+    if len(word) != 64:
+        raise ValueError("bad checksum file")
+    return word
+
+
+def _install_download(on_line=None):
+    url = pack_url()
+    try:
+        os.makedirs(step_root(), exist_ok=True)
+    except OSError as e:
+        return False, "cannot create %s: %s" % (step_root(), e)
+    zpath = os.path.join(step_root(), PACK_ZIP)
+    try:
+        _fetch(url + ".sha256", zpath + ".sha256")
+        _fetch(url, zpath, on_line)
+    except Exception as e:
+        return False, "download failed (%s): %s" % (url, e)
+    try:
+        return install_from_file(zpath, on_line)
+    finally:
+        for p in (zpath, zpath + ".sha256"):
+            try:
+                os.remove(p)
+            except OSError:
+                pass
+
+
+def install_from_file(zpath, on_line=None):
+    """Offline route, checks any .sha256 beside it."""
+    sha_file = zpath + ".sha256"
+    if os.path.exists(sha_file):
+        try:
+            want = _expected_sha(sha_file)
+        except (OSError, ValueError) as e:
+            return False, "cannot read %s: %s" % (sha_file, e)
+        if _sha256(zpath) != want:
+            return False, "checksum mismatch: the download is damaged"
+    old = runtime_dir() + ".old"
+    try:
+        os.makedirs(step_root(), exist_ok=True)
+        _unpack(zpath, on_line)
+    except (OSError, ValueError, zipfile.BadZipFile) as e:
+        return False, str(e)
+    ok, msg = selftest(on_line)
+    if ok:
+        shutil.rmtree(old, ignore_errors=True)
+        return ok, msg
+    shutil.rmtree(runtime_dir(), ignore_errors=True)
+    if os.path.isdir(old):
+        os.replace(old, runtime_dir())
+    return ok, msg
+
+
+def _unpack(zpath, on_line=None):
+    new = runtime_dir() + ".new"
+    shutil.rmtree(new, ignore_errors=True)
+    with zipfile.ZipFile(zpath) as z:
+        names = z.namelist()
+        for n in names:
+            parts = n.replace("\\", "/").split("/")
+            if n.startswith(("/", "\\")) or ":" in parts[0] or \
+                    ".." in parts or parts[0] != PACK_TOP:
+                raise ValueError("not a Bubbler 3D pack: %s" % n)
+        top = PACK_TOP + "/"
+        try:
+            ver = z.read(top + VERSION_FILE).decode("utf-8").strip()
+        except KeyError:
+            raise ValueError("not a Bubbler 3D pack (no %s)" % VERSION_FILE)
+        if ver != VERSION:
+            raise ValueError("this 3D pack is for Bubbler %s, this is "
+                             "Bubbler %s: get %s from the v%s release"
+                             % (ver, VERSION, PACK_ZIP, VERSION))
+        if on_line:
+            on_line("Unpacking 3D pack...")
+        for info in z.infolist():
+            rel = info.filename[len(top):]
+            if not rel:
+                continue
+            dst = os.path.join(new, *rel.split("/"))
+            if info.is_dir():
+                os.makedirs(dst, exist_ok=True)
+                continue
+            os.makedirs(os.path.dirname(dst), exist_ok=True)
+            with z.open(info) as src, open(dst, "wb") as out:
+                shutil.copyfileobj(src, out, 1 << 20)
+    # old kept until self-test passes
+    shutil.rmtree(runtime_dir() + ".old", ignore_errors=True)
+    if os.path.isdir(runtime_dir()):
+        os.replace(runtime_dir(), runtime_dir() + ".old")
+    os.replace(new, runtime_dir())
+
+
+def _install_venv(on_line=None):
     py, tried = _find_python()
     if not py:
         return False, syspython.not_found(tried, _linux())
@@ -104,8 +301,8 @@ def install(on_line=None):
     vpy = venv_python()
     run([vpy, "-m", "pip", "install", "--upgrade", "pip"])
     if run([vpy, "-m", "pip", "install", "numpy", STEP_PIN]) != 0:
-        return False, "3D pack (build123d / OpenCASCADE) install failed"
-    return True, "installed"
+        return False, "3D pack (OpenCASCADE) install failed"
+    return selftest(on_line)
 
 
 def uninstall():
@@ -147,13 +344,14 @@ def _shade_to_cache(verts, tris, up, size, key):
 def _tessellate(step_path):
     import numpy as np
     wk = worker_script()
-    if not wk or not os.path.exists(venv_python()):
+    if not wk or not os.path.exists(worker_python()):
         return None
     out_npz = os.path.join(cache_dir(), "_mesh_%d.npz" % os.getpid())
     try:
         os.makedirs(cache_dir(), exist_ok=True)
-        r = subprocess.run([venv_python(), "-u", wk, step_path, out_npz],
-                           env=_child_env(), capture_output=True, timeout=120)
+        r = subprocess.run([worker_python(), "-u", wk, step_path, out_npz],
+                           env=_child_env(), capture_output=True, timeout=120,
+                           creationflags=_NO_WINDOW)
         if r.returncode != 0 or not os.path.exists(out_npz):
             return None
         with np.load(out_npz) as d:

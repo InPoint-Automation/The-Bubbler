@@ -85,6 +85,9 @@ jobs:
       - name: Package portable archive (Windows)
         if: runner.os == 'Windows'
         run: .build-venv\Scripts\python packaging\make_portable.py
+      - name: Package 3D pack (Windows)
+        if: runner.os == 'Windows'
+        run: .build-venv\Scripts\python packaging\make_3dpack.py
       - name: Package portable archive (Linux)
         if: runner.os == 'Linux'
         run: .build-venv/bin/python packaging/make_portable.py
@@ -103,6 +106,8 @@ jobs:
             bin/Bubbler-macos.dmg
             bin/Bubbler-windows-portable.zip
             bin/Bubbler-linux-portable.tar.gz
+            bin/Bubbler-3dpack-windows.zip
+            bin/Bubbler-3dpack-windows.zip.sha256
           if-no-files-found: ignore
           retention-days: 14
       - name: Detect release tag + notes
@@ -134,4 +139,6 @@ jobs:
             bin/Bubbler-macos.dmg
             bin/Bubbler-windows-portable.zip
             bin/Bubbler-linux-portable.tar.gz
+            bin/Bubbler-3dpack-windows.zip
+            bin/Bubbler-3dpack-windows.zip.sha256
           fail_on_unmatched_files: false

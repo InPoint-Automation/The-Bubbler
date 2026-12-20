@@ -63,7 +63,6 @@ def main() -> int:
     py = venv_python()
     run(py, "-m", "pip", "install", "--upgrade", "pip")
     run(py, "-m", "pip", "install", "-r", str(req))
-    run(py, "-m", "pip", "install", "nuitka")
 
     got = ort_line(req)
     if not got:

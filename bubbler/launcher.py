@@ -511,6 +511,12 @@ def main():
 
 def _offer_step(cfg, pdf, parent=None):
     from .steppreview import should_ask, set_choice, decline
+    from . import step
+    if cfg.get("use_step_preview") and step.is_stale() and \
+            hasattr(parent, "set_status"):
+        parent.set_status(tr('3D pack is for Bubbler %s: install it again '
+                             'in Settings for STEP previews')
+                          % (step.pack_version() or '?'))
     if not should_ask(cfg, pdf):
         return
     r = QMessageBox.question(

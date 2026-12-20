@@ -92,7 +92,9 @@ Optional:
 
 - Weights - [Florence-2-base-ft](https://huggingface.co/onnx-community/Florence-2-base-ft) (MIT License) and [PaddleOCR-VL / PP-OCRv4](https://github.com/PaddlePaddle/PaddleOCR) (Apache-2.0 License) - downloaded from Hugging Face into `~/.bubbler/models` when a VLM/OCR reader is enabled
 - GPU acceleration on Linux - [onnxruntime-gpu](https://github.com/microsoft/onnxruntime) (MIT License), CUDA/cuDNN wheels - installed into `~/.bubbler/`
-- 3D STEP preview - [build123d](https://github.com/gumyr/build123d) (Apache-2.0 License) on top of [Open CASCADE Technology](https://dev.opencascade.org/) (LGPL-2.1 with an additional exception) - installed into `~/.bubbler/` to read and tessellate the STEP part
+- 3D STEP preview - [OCP](https://github.com/CadQuery/OCP) (Apache-2.0 License), Python binding of [Open CASCADE Technology](https://dev.opencascade.org/) (LGPL-2.1 with an additional exception) - installed into `~/.bubbler/` to read and tessellate the STEP part. 
+- The 3D pack also carries the [Python](https://www.python.org/) embeddable runtime (PSF License) and NumPy; licenses in the pack's `licenses/` folder and in [Third Party Licenses/ocp](Third%20Party%20Licenses/ocp/), [Third Party Licenses/opencascade](Third%20Party%20Licenses/opencascade/), [Third Party Licenses/python](Third%20Party%20Licenses/python/). 
+- The pack ships Open CASCADE Technology 7.9.3. Source at [Open-Cascade-SAS/OCCT, tag V7_9_3](https://github.com/Open-Cascade-SAS/OCCT/tree/V7_9_3)
 
 Training also uses
 [Ultralytics](https://github.com/ultralytics/ultralytics) (AGPL-3.0),

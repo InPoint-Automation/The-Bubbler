@@ -164,6 +164,7 @@ def flags() -> list[str]:
     elif OS == "Linux":
         f.append("--standalone")
         f.append("--static-libpython=no")
+        f.append("--unstripped")
 
     elif OS == "Darwin":
         f.append("--macos-create-app-bundle")

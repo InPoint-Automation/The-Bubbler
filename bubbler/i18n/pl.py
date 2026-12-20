@@ -633,6 +633,11 @@ CATALOG = {
     'Remove the 3D pack? STEP previews stop until reinstalled.':
         'Usunac dodatek 3D? Podglady STEP przestana dzialac do ponownej instalacji.',
     '3D pack removed.': 'Dodatek 3D usuniety.',
+    'From file...': 'Z pliku...',
+    '3D pack is for Bubbler %s: install it again in Settings for STEP previews':
+        'Dodatek 3D jest dla Bubblera %s: zainstaluj go ponownie w Ustawieniach, aby miec podglad STEP',
+    'The installed 3D pack is for Bubbler %s. Install it again to match this version.':
+        'Zainstalowany dodatek 3D jest dla Bubblera %s. Zainstaluj go ponownie dla tej wersji.',
     '3D preview': 'Podglad 3D',
     '3D preview...': 'Podglad 3D...',
     'Show a 3D STEP preview instead of the PDF page?':

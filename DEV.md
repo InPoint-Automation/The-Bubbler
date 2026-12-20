@@ -45,6 +45,7 @@ Windows and Linux also have a portable archive
  .build-venv/bin/python packaging/make_appimage.py # Linux only
  .build-venv/bin/python packaging/make_portable.py # Linux/Windows zip/tar.gz
  .build-venv\Scripts\python packaging\build.py # Windows
+ .build-venv\Scripts\python packaging\make_3dpack.py # Windows 3D pack
 ```
 
 ### Model Training

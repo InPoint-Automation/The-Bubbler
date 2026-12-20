@@ -1,5 +1,9 @@
 # Changelog
 
+### Version v0.3.3
+- Separates out the 3D pack for step viewing
+- Fixe CI build issue from new Nuitka in v0.3.2
+  
 ### Version v0.3.2
 - Portable zip (Windows) and tar.gz (Linux) builds (faster start than single-file as it doesn't self-extract on startup)
 - Adjusted baloon auto-positioning

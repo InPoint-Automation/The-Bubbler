@@ -4,6 +4,7 @@
 # Settings dialog, header editor, keybind help
 
 import os
+import sys
 
 from PySide6.QtCore import Qt, QObject, QRunnable, QThreadPool, Signal, QTimer
 from PySide6.QtWidgets import (QDialog, QWidget, QVBoxLayout, QHBoxLayout,
@@ -389,17 +390,26 @@ class SettingsMixin:
         b_steppack.clicked.connect(self._install_step_pack)
         b_steprm = QPushButton(tr('Remove'))
         b_steprm.setMaximumWidth(90)
-        b_steprm.setEnabled(step.is_installed())
+        b_steprm.setEnabled(step.is_installed() or step.is_stale())
         b_steprm.clicked.connect(lambda: self._uninstall_step_pack(b_steprm))
         _steprow = QWidget()
         _sl = QHBoxLayout(_steprow)
         _sl.setContentsMargins(0, 0, 0, 0)
         _sl.addWidget(b_steppack)
+        if sys.platform.startswith("win"):
+            b_stepfile = QPushButton(tr('From file...'))
+            b_stepfile.setMaximumWidth(110)
+            b_stepfile.clicked.connect(self._install_step_pack_file)
+            _sl.addWidget(b_stepfile)
         _sl.addWidget(b_steprm)
         _sl.addStretch(1)
         _field(sp, tr('3D pack'), _steprow)
         _hint(sp, tr('OpenCASCADE reads STEP files. Installed once into '
                      '~/.bubbler/step; not part of the app download.'))
+        if step.is_stale():
+            _hint(sp, tr('The installed 3D pack is for Bubbler %s. Install '
+                         'it again to match this version.')
+                  % (step.pack_version() or '?'))
         col.addStretch(1)
 
         col = _tab(tabs, 'Bubbles')
@@ -1690,7 +1700,14 @@ class SettingsMixin:
             return False
         return True
 
-    def _install_step_pack(self):
+    def _install_step_pack_file(self):
+        path, _ = QFileDialog.getOpenFileName(
+            self, tr('3D pack'), os.path.expanduser("~"),
+            "%s (*.zip)" % step.PACK_ZIP)
+        if path:
+            self._install_step_pack(path)
+
+    def _install_step_pack(self, zpath=None):
         from PySide6.QtCore import QObject, Signal
         prog = QProgressDialog(
             tr('Installing 3D pack (downloads OpenCASCADE, can take a '
@@ -1719,7 +1736,8 @@ class SettingsMixin:
 
         def _work():
             try:
-                ok, msg = step.install(on_line=lambda ln: sig.line.emit(ln))
+                ok, msg = (step.install_from_file(zpath, on_line=sig.line.emit)
+                           if zpath else step.install(on_line=sig.line.emit))
             except Exception as e:
                 ok, msg = False, str(e)
             sig.done.emit(ok, msg)
@@ -1728,7 +1746,7 @@ class SettingsMixin:
         prog.exec()
 
     def _uninstall_step_pack(self, btn=None):
-        if not step.is_installed():
+        if not (step.is_installed() or step.is_stale()):
             return
         if QMessageBox.question(
                 self, tr('Remove 3D pack'),
