@@ -1510,7 +1510,9 @@ class MainWindow(MeasureMixin, GeometryMixin, HistoryMixin, PanelMixin,
             return
         self.snapshot()
         last_i = rows[-1][0]
-        for k, d in enumerate(dlg.result_rows):
+        made = [rr for d in dlg.result_rows
+                for rr in expand_hole_row(d, self.cfg)]
+        for k, d in enumerate(made):
             if not d.get("gage"):
                 d["gage"] = self.suggest(d)
             d["tier"] = tier_for_type(d.get("type"), self.cfg,
@@ -1520,6 +1522,9 @@ class MainWindow(MeasureMixin, GeometryMixin, HistoryMixin, PanelMixin,
                       "bx": ref.get("bx", ref["x"]),
                       "by": ref.get("by", ref["y"]), "sheet_row": None})
             self.ledger.insert(last_i + 1 + k, d)
+        for d in made:
+            if int(d.get("qty") or 1) > 1:
+                self._sync_qty_row(d, getattr(dlg, "qty_ticked", None))
         self.store.renumber()
         self._save_session()
         self.refresh_panel()

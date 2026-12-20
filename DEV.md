@@ -23,11 +23,13 @@ python Bubbler.py
 
 ## Build & package
 
-`packaging/build.py` is the single OS-detecting build path to one shippable item per OS:
+`packaging/build.py` is the build path:
 
     Windows -> bin/Bubbler.exe
     Linux   -> bin/Bubbler-x86_64.AppImage
     macOS   -> bin/Bubbler.app
+
+Windows and Linux also have a portable archive
 
 ### Dependencies
 - Linux: `sudo apt-get install python3.12-dev patchelf binutils clang`. build.py defaults to clang, GCC likes to OOM
@@ -41,6 +43,7 @@ python Bubbler.py
  python packaging/make_build_venv.py
  .build-venv/bin/python packaging/build.py
  .build-venv/bin/python packaging/make_appimage.py # Linux only
+ .build-venv/bin/python packaging/make_portable.py # Linux/Windows zip/tar.gz
  .build-venv\Scripts\python packaging\build.py # Windows
 ```
 

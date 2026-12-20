@@ -134,6 +134,40 @@ FRAC_TAIL = (r"(?![\d.,]|[Xx\u00d7](?![ \t]*\d+(?:[.,]\d+)?"
 # count glued to R or M
 GLUED_COUNT = _re.compile(r"(?<![\w.,])(\d{1,3}[xX\u00d7])(?=(?:SR|R|M)\d)")
 
+# count glued to decimal size, line start only
+GLUED_COUNT_DEC = _re.compile(
+    r"^((?:[2-9]|[1-9]\d)[xX\u00d7])"
+    r"(?=\d+[.,]\d+(?![\d.,]|\s*(?:[xX\u00d7\u00b0;]|mm\b)))")
+COUNT_LEAD = ("UF", "CF")
+
+
+def split_glued_count(line):
+    """'6x10,2' -> '6x 10,2', also after UF/CF."""
+    body = line.lstrip(" \t")
+    pad = line[:len(line) - len(body)]
+    head, _, rest = body.partition(" ")
+    if head.upper() in COUNT_LEAD and rest:
+        return pad + head + " " + _split_dec(rest)
+    return pad + _split_dec(body)
+
+
+# words a counted size may run into
+_COUNT_TAIL_OK = ("DEEP", "THRU", "TIEF", "X", "GL", "GLEB")
+
+
+def _split_dec(s):
+    m = GLUED_COUNT_DEC.match(s)
+    if not m:
+        return s
+    after = s[m.end():].split(None, 1)
+    tail = after[1].lstrip() if len(after) > 1 else ""
+    word = _re.match(r"[A-Za-z][A-Za-z-]*", tail)
+    if tail.startswith(";") or (word and len(word.group(0)) > 1
+                                and word.group(0).upper()
+                                not in _COUNT_TAIL_OK):
+        return s          # stock or designation
+    return s[:m.end()] + " " + s[m.end():]
+
 
 # signed deviation under 10
 SIGNED_DEV = r"[+\-](?:\d?[.,]\d+|\d)(?![\d.,])"
@@ -149,7 +183,8 @@ def scan_normalize(t):
          .replace("\u2011", "-"))
     t = ascii_pm(t)
     t = strip_inch_marks(t)
-    t = GLUED_COUNT.sub(r"\1 ", t)
+    t = GLUED_COUNT.sub(r"\g<0> ", t)
+    t = "\n".join(split_glued_count(ln) for ln in t.split("\n"))
     # rejoin lone-dot split before phi heal
     t = _re.sub(r"(\d)[ \t]+([.,])[ \t]*(\d+)" + FRAC_TAIL,
                 r"\1\2\3", t)

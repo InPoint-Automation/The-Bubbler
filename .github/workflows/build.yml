@@ -70,6 +70,9 @@ jobs:
       - name: Self-test bundle (Windows)
         if: runner.os == 'Windows'
         run: bin\Bubbler.exe --selftest
+      - name: Self-test portable folder (Windows)
+        if: runner.os == 'Windows'
+        run: bin\Bubbler.dist\Bubbler.exe --selftest
       - name: Self-test bundle (Linux)
         if: runner.os == 'Linux'
         run: xvfb-run -a bin/Bubbler.dist/Bubbler --selftest
@@ -79,6 +82,12 @@ jobs:
       - name: Package AppImage (Linux)
         if: runner.os == 'Linux'
         run: .build-venv/bin/python packaging/make_appimage.py
+      - name: Package portable archive (Windows)
+        if: runner.os == 'Windows'
+        run: .build-venv\Scripts\python packaging\make_portable.py
+      - name: Package portable archive (Linux)
+        if: runner.os == 'Linux'
+        run: .build-venv/bin/python packaging/make_portable.py
       - name: Package macOS .dmg
         if: runner.os == 'macOS'
         run: |
@@ -92,6 +101,8 @@ jobs:
             bin/Bubbler.exe
             bin/Bubbler-x86_64.AppImage
             bin/Bubbler-macos.dmg
+            bin/Bubbler-windows-portable.zip
+            bin/Bubbler-linux-portable.tar.gz
           if-no-files-found: ignore
           retention-days: 14
       - name: Detect release tag + notes
@@ -121,4 +132,6 @@ jobs:
             bin/Bubbler.exe
             bin/Bubbler-x86_64.AppImage
             bin/Bubbler-macos.dmg
+            bin/Bubbler-windows-portable.zip
+            bin/Bubbler-linux-portable.tar.gz
           fail_on_unmatched_files: false

@@ -30,8 +30,9 @@ Free, open source, fully offline.
 ## Installation
 
 Download the binary for your OS from [Releases](https://github.com/InPoint-Automation/The-Bubbler/releases). No Python needed.
-- Windows: run `Bubbler.exe`
+- Windows: run `Bubbler.exe`, or unzip `Bubbler-windows-portable.zip` and run `Bubbler\Bubbler.exe`
 - Linux: `chmod +x Bubbler-x86_64.AppImage && ./Bubbler-x86_64.AppImage` (may need `libfuse2`)
+  - or `tar xzf Bubbler-linux-portable.tar.gz && ./Bubbler/Bubbler`
 - macOS: open `Bubbler.app` (unsigned, right-click then Open)
 
 From source: see [DEV.md](DEV.md).

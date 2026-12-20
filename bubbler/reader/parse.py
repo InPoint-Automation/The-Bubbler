@@ -134,7 +134,9 @@ def count_on_angle(line_hits, text, starts):
 
 
 # glued place-count opening line, both readers
-_QTY_BEFORE = _re.compile(r"^\s*(\d{1,3})[Xx\u00d7]\s*$")
+# callout notes that may lead a count
+_COUNT_LEAD_WORDS = grammar.COUNT_LEAD
+_QTY_BEFORE = _re.compile(r"^\s*(?:(?:UF|CF)\s+)?(\d{1,3})[Xx\u00d7]\s*$")
 # spaced count, hole features only
 _QTY_BEFORE_SPACED = _re.compile(r"^\s*(\d{1,3})\s+[Xx\u00d7]\s*$")
 _QTY_SPACED_TP = ("DIAMETER", "THREAD", "DEPTH", "FIT")
@@ -273,7 +275,8 @@ def parse_lines(lines, include_bare=False, cfg=None):
                     continue  # reference
                 bare = {"tp": "LINEAR", "sb": "BARE", "v": txt,
                         "t": None, "raw": txt, "rect": tok["r"], "cg": cg}
-                if k == 1:
+                if k == 1 or (k == 2 and line["toks"][0]["t"].upper()
+                              in _COUNT_LEAD_WORDS):
                     cm = _re.match(r"^(\d{1,3})[Xx\u00d7]$", prv)
                     if cm and int(cm.group(1)) > 1:
                         bare["qty"] = int(cm.group(1))

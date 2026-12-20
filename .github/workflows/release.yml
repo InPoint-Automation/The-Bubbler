@@ -49,4 +49,6 @@ jobs:
             dist/Bubbler.exe
             dist/Bubbler-x86_64.AppImage
             dist/Bubbler-macos.dmg
+            dist/Bubbler-windows-portable.zip
+            dist/Bubbler-linux-portable.tar.gz
           fail_on_unmatched_files: false

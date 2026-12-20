@@ -110,7 +110,7 @@ def _norm_token(s):
     for a, b in grammar._GDT_SYMBOLS:
         if a in s:
             s = s.replace(a, b)
-    s = grammar.GLUED_COUNT.sub(r"\1 ", s)
+    s = grammar.GLUED_COUNT.sub(r"\g<0> ", s)
     s = _COUNT_RE.sub(lambda m: m.group(1) + "X", s)
     s = _re.sub(r"\bDIAM?\.?(?=[\d.])", "\u00d8", s, flags=_re.I)
     s = _re.sub(r"[\u00c6\u00e6](?=\s*\d)", "\u00d8", s)
@@ -184,6 +184,15 @@ def _normalize_line(line):
     toks = out
 
     toks = _merge_split_values(toks)
+    # glued count, first or after UF/CF
+    k = 1 if toks and toks[0]["t"].upper() in grammar.COUNT_LEAD else 0
+    if k < len(toks):
+        line_rest = " ".join(t["t"] for t in toks[k:])
+        cut = grammar.split_glued_count(line_rest)
+        parts = cut.split(" ", 2)[:2] if cut != line_rest else []
+        if len(parts) == 2 and parts[0] + parts[1] == toks[k]["t"]:
+            toks[k:k + 1] = [{"t": parts[0], "r": toks[k]["r"]},
+                             {"t": parts[1], "r": toks[k]["r"]}]
 
     for t in toks:
         t["t"] = _re.sub(grammar.LEAD_DOT, "0.", _heal_phi(grammar.ascii_pm(t["t"])))

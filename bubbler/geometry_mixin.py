@@ -38,6 +38,16 @@ W_PERP = 0.5        # per r sideways shift
 W_NEIGH = 1.2       # differs from nearby balloons
 W_OFFPAGE = 1000.0  # per r off sheet
 MAX_STEPS = 8       # 4r travel each way
+# straight out
+STRAIGHT_REACH = 2.5
+# angled
+W_BENT = 100.0
+OPPOSITE = {"e": "w", "w": "e", "n": "s", "s": "n"}
+# straight
+STRAIGHT_POLICY = "opposite_perp"
+STRAIGHT_LANES = True
+LANE_REACH = 6.0    # diameters
+W_LANE = 1.0        # per r bonus
 NEIGH_REACH = 150.0  # pt neighbour cutoff
 MIN_LEADER = 2.5    # pt min visible leader
 GAP_F = 0.6         # GAP_F*r off drawn outline
@@ -153,7 +163,8 @@ def placement_context(ax, ay, rect, occ, r, pref="auto", shape="circle"):
     rad = shape_radius(shape, r)
     self_reach = shape_extent(shape, r)
     g = r * GAP_F                      # page scale not shape
-    reach = rad + g + MAX_STEPS * (r * 0.5) + self_reach + MAX_EXT * r + 4.0
+    travel = max(MAX_STEPS * (r * 0.5), STRAIGHT_REACH * 2.0 * rad)
+    reach = rad + g + travel + self_reach + MAX_EXT * r + 4.0
     bx0 = (rect[0] if rect else ax) - reach
     by0 = (rect[1] if rect else ay) - reach
     bx1 = (rect[2] if rect else ax) + reach
@@ -283,6 +294,135 @@ def placement_cost(cx, cy, dname, dvec, dist, perp, ctx):
     return cost
 
 
+def placement_clear(cx, cy, ctx):
+    """Nothing under the balloon at all."""
+    rad = ctx.get("rad", ctx["r"])
+    reach = ctx.get("reach", rad)
+    body = ctx.get("body", rad * 0.92)
+    r = ctx["r"]
+    page = ctx.get("page")
+    if page and (cx - reach < 2.0 or cy - reach < 2.0
+                 or cx + reach + 2.0 > page[0]
+                 or cy + reach + 2.0 > page[1]):
+        return False
+    for rc in list(ctx["words"]) + list(ctx.get("boxes") or ()):
+        if rect_overlap_frac(cx, cy, body, rc) > 0.0:
+            return False
+    for c in ctx["centres"]:
+        sep = reach + (c[2] if len(c) > 2 else r) + BUB_CLEAR * r
+        if ((c[0] - cx) ** 2 + (c[1] - cy) ** 2) ** 0.5 < sep:
+            return False
+    for s_ in ctx["segs"]:
+        if circle_hits_seg(cx, cy, rad * 0.8, s_):
+            return False
+    for ld in ctx["leads"]:
+        if circle_hits_seg(cx, cy, rad, ld):
+            return False
+    return _leader_clear(cx, cy, ctx)
+
+
+def _seg_near_seg(a, b, d):
+    """Segments cross, or run within d."""
+    if seg_hits_seg(a, b):
+        return True
+    for (px, py), s in (((a[0], a[1]), b), ((a[2], a[3]), b),
+                        ((b[0], b[1]), a), ((b[2], b[3]), a)):
+        if circle_hits_seg(px, py, d, s):
+            return True
+    return False
+
+
+def _leader_clear(cx, cy, ctx):
+    """Own leader: past no balloon, leader or other text."""
+    ax, ay = ctx["ax"], ctx["ay"]
+    sup = _support_toward(ctx, ax - cx, ay - cy)
+    tx, ty = leader_tip(ax, ay, cx, cy, ctx["words"], sup)
+    if ((cx - tx) ** 2 + (cy - ty) ** 2) ** 0.5 <= sup + 0.5:
+        return True                            # no visible leader
+    seg = (tx, ty, cx, cy)
+    for c in ctx["centres"]:
+        if circle_hits_seg(c[0], c[1], c[2], seg):
+            return False
+    for ld in ctx["leads"]:
+        if _seg_near_seg(seg, ld, 1.0):
+            return False
+    rc = ctx.get("rect")
+    for w in ctx["words"]:
+        if rc and w[0] >= rc[0] - 1 and w[1] >= rc[1] - 1 \
+                and w[2] <= rc[2] + 1 and w[3] <= rc[3] + 1:
+            continue                           # own callout text
+        if w[0] <= ax <= w[2] and w[1] <= ay <= w[3]:
+            continue                           # word under the anchor
+        # tip walk skips touching words
+        if seg_hits_rect(ax, ay, cx, cy, w):
+            return False
+    return True
+
+
+def straight_tiers(pref, policy=None):
+    """Direction tiers tried straight, in order."""
+    policy = STRAIGHT_POLICY if policy is None else policy
+    if policy == "none":
+        return ()
+    if pref not in CARDINALS:
+        return (CARDINALS,)
+    tiers = [(pref,)]
+    if policy in ("opposite", "opposite_perp"):
+        tiers.append((OPPOSITE[pref],))
+    if policy == "opposite_perp":
+        tiers.append(tuple(d for d in CARDINALS
+                           if d not in (pref, OPPOSITE[pref])))
+    return tuple(tiers)
+
+
+def _lanes(ctx, dname, ex, ey, dx, dy, off0, lim):
+    """Offsets putting the balloon on a neighbour's lane."""
+    span = LANE_REACH * 2.0 * ctx.get("rad", ctx["r"])
+    out = []
+    for c in ctx["centres"]:
+        if dx:
+            if abs(c[1] - ey) > span or (c[0] - ex) * dx <= 0:
+                continue
+            off = (c[0] - ex) * dx
+        else:
+            if abs(c[0] - ex) > span or (c[1] - ey) * dy <= 0:
+                continue
+            off = (c[1] - ey) * dy
+        if off0 - 1e-9 <= off <= off0 + lim + 1e-9:
+            out.append(off)
+    return out
+
+
+def _straight_out(ctx, edges, step, names):
+    """Clear spots due N/S/E/W, no slide."""
+    lim = STRAIGHT_REACH * 2.0 * ctx.get("rad", ctx["r"])
+    body = ctx["body"]
+    out = []
+    for dname in names:
+        dx, dy = dict(DIRS)[dname]
+        ex, ey, back = edges[dname]
+        off0 = back + ctx["g"]
+        offs = {max(body, off0 + i * step)
+                for i in range(-MAX_STEPS, int(lim / step) + 1)}
+        offs.update(_clear_offsets(ex, ey, dx, dy, body, ctx["words"],
+                                   off0, body, keep=4))
+        lanes = set(_lanes(ctx, dname, ex, ey, dx, dy, off0, lim)) \
+            if STRAIGHT_LANES else set()
+        offs |= lanes
+        for off in sorted(offs):
+            if off - off0 > lim + 1e-9:
+                continue
+            cx, cy = ex + dx * off, ey + dy * off
+            if not placement_clear(cx, cy, ctx):
+                continue
+            c = placement_cost(cx, cy, dname, (dx, dy), off - off0,
+                               0.0, ctx)
+            if off in lanes:
+                c -= W_DIST * W_LANE
+            out.append((c, cx, cy, dname))
+    return out
+
+
 def _off_blocked(px, py, dx, dy, body, rc):
     lo, hi = -1e18, 1e18
     for p, c0, c1, q in ((dx, rc[0] - body, rc[2] + body, px),
@@ -379,6 +519,12 @@ def rank_placements(ax, ay, rect, occ, r, pref="auto", limit=8,
                 c = placement_cost(cx, cy, dname, (dx, dy),
                                    off - off0, perp, ctx)
                 out.append((c, cx, cy, dname))
+    # first tier with a clear straight spot wins
+    for names in straight_tiers(ctx["pref"]):
+        straight = _straight_out(ctx, edges, step, names)
+        if straight:
+            out = [(c + W_BENT, cx, cy, d) for c, cx, cy, d in out] + straight
+            break
     out.sort(key=lambda t: t[0])
     return out[:limit]
 
@@ -460,6 +606,75 @@ def noleader_side(ax, ay, rect, pref="auto"):
     if abs(vx) >= abs(vy):
         return "e" if vx >= 0 else "w"
     return "s" if vy >= 0 else "n"
+
+
+# fill bigger than this gets split
+FILL_SPLIT = 12.0
+# solid when area fills its box
+FILL_SOLID = 0.4
+
+
+def _white(fill):
+    try:
+        return fill is not None and min(fill) > 0.95
+    except TypeError:
+        return False
+
+
+def _item_pts(it):
+    k = it[0]
+    if k == "l":
+        return [it[1], it[2]]
+    if k == "c":
+        return [it[1], it[2], it[3], it[4]]
+    if k == "re":
+        rc = it[1]
+        return [rc.tl, rc.tr, rc.br, rc.bl, rc.tl]
+    if k == "qu":
+        q = it[1]
+        return [q.ul, q.ur, q.lr, q.ll, q.ul]
+    return []
+
+
+def fill_obstacles(items, rect):
+    """Filled path -> solid rects, thin slivers as segments."""
+    whole = [(rect.x0, rect.y0, rect.x1, rect.y1)]
+    if rect.width <= FILL_SPLIT and rect.height <= FILL_SPLIT:
+        return whole, []
+    subs, cur = [], []
+    for it in items:
+        pts = _item_pts(it)
+        if not pts:
+            continue
+        if it[0] in ("re", "qu"):
+            subs.append(pts)
+            continue
+        if cur and abs(cur[-1].x - pts[0].x) + abs(cur[-1].y - pts[0].y) \
+                > 0.01:
+            subs.append(cur)
+            cur = []
+        cur.extend(pts if not cur else pts[1:])
+    if cur:
+        subs.append(cur)
+    if not subs:
+        return whole, []
+    rects, segs = [], []
+    for pts in subs:
+        xs = [q.x for q in pts]
+        ys = [q.y for q in pts]
+        x0, y0, x1, y1 = min(xs), min(ys), max(xs), max(ys)
+        w, h = x1 - x0, y1 - y0
+        area = 0.5 * abs(sum(pts[i].x * pts[i - 1].y - pts[i - 1].x * pts[i].y
+                             for i in range(len(pts))))
+        if (w <= FILL_SPLIT and h <= FILL_SPLIT) or \
+                area >= FILL_SOLID * max(w * h, 1e-9):
+            rects.append((x0, y0, x1, y1))
+            continue
+        for i in range(1, len(pts)):
+            a, b = pts[i - 1], pts[i]
+            if abs(a.x - b.x) + abs(a.y - b.y) > 0.5:
+                segs.append((a.x, a.y, b.x, b.y))
+    return rects, segs
 
 
 class GeometryMixin:
@@ -615,11 +830,18 @@ class GeometryMixin:
             pw = p.get("width") or 0.0
             filled = "f" in ptype
             thick = (not filled) and pw >= OBS_W
-            if filled and r is not None and len(obs_rects) < 4000:
-                rc = (r.x0, r.y0, r.x1, r.y1)
-                if rm is not None:
-                    rc = xform_rect(rm, *rc)
-                obs_rects.append(rc)
+            if filled and r is not None and len(obs_rects) < 4000 \
+                    and not _white(p.get("fill")):
+                frc, fsegs = fill_obstacles(items, r)
+                for rc in frc:
+                    if rm is not None:
+                        rc = xform_rect(rm, *rc)
+                    obs_rects.append(rc)
+                for sg in fsegs[:max(0, 12000 - len(obs_segs))]:
+                    if rm is not None:
+                        sg = xform_pt(rm, sg[0], sg[1]) + \
+                            xform_pt(rm, sg[2], sg[3])
+                    obs_segs.append(sg)
             if r is not None and ncurve >= 3 and \
                     len(items) == ncurve and r.width > 0.5 and \
                     0.8 <= (r.width / max(r.height, 1e-6)) <= 1.25 and \

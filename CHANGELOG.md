@@ -1,5 +1,11 @@
 # Changelog
 
+### Version v0.3.2
+- Portable zip (Windows) and tar.gz (Linux) builds (faster start than single-file as it doesn't self-extract on startup)
+- Adjusted baloon auto-positioning
+- Better rules to prevent leaders from crossing text, balloons etc
+- Filled shapes on the drawing no longer block balloon placement
+
 ### Version v0.3.1
 - Fix GPU pack install
 - Report ID on first save
