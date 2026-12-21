@@ -69,10 +69,20 @@ jobs:
         run: .build-venv\Scripts\python packaging\build.py
       - name: Self-test bundle (Windows)
         if: runner.os == 'Windows'
-        run: bin\Bubbler.exe --selftest
+        timeout-minutes: 10
+        shell: pwsh
+        run: |
+          $p = Start-Process .\bin\Bubbler.exe -ArgumentList '--selftest' -Wait -PassThru -RedirectStandardOutput selftest.txt
+          Get-Content selftest.txt
+          exit $p.ExitCode
       - name: Self-test portable folder (Windows)
         if: runner.os == 'Windows'
-        run: bin\Bubbler.dist\Bubbler.exe --selftest
+        timeout-minutes: 10
+        shell: pwsh
+        run: |
+          $p = Start-Process .\bin\Bubbler.dist\Bubbler.exe -ArgumentList '--selftest' -Wait -PassThru -RedirectStandardOutput selftest.txt
+          Get-Content selftest.txt
+          exit $p.ExitCode
       - name: Self-test bundle (Linux)
         if: runner.os == 'Linux'
         run: xvfb-run -a bin/Bubbler.dist/Bubbler --selftest

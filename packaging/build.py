@@ -149,6 +149,7 @@ def flags() -> list[str]:
 
     if OS == "Windows":
         f.append("--onefile")
+        f.append("--onefile-no-dll")
         f.append("--windows-console-mode=disable")
         fv, pv = _win_versions()
         f += [
@@ -164,7 +165,6 @@ def flags() -> list[str]:
     elif OS == "Linux":
         f.append("--standalone")
         f.append("--static-libpython=no")
-        f.append("--unstripped")
 
     elif OS == "Darwin":
         f.append("--macos-create-app-bundle")

@@ -1,5 +1,8 @@
 # Changelog
 
+### Version v0.3.4
+- Fix Windows and Linux CI
+
 ### Version v0.3.3
 - Separates out the 3D pack for step viewing
 - Fixe CI build issue from new Nuitka in v0.3.2

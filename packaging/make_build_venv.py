@@ -23,6 +23,9 @@ REQ_FILE = {
     "Darwin": "requirements-build-macos.txt",
 }
 
+CUTOFF = "2026-09-29"
+
+
 def ort_line(req: Path) -> tuple[str, str] | None:
     """(package, version range) of the onnxruntime line in `req`."""
     pat = re.compile(r"^\s*(onnxruntime(?:-[a-z]+)?)\s*([<>=!~][^#\s]*)")
@@ -62,7 +65,8 @@ def main() -> int:
 
     py = venv_python()
     run(py, "-m", "pip", "install", "--upgrade", "pip")
-    run(py, "-m", "pip", "install", "-r", str(req))
+    run(py, "-m", "pip", "install", "--uploaded-prior-to", CUTOFF,
+        "-r", str(req))
 
     got = ort_line(req)
     if not got:
@@ -75,7 +79,8 @@ def main() -> int:
     # rapidocr pulls plain onnxruntime beside the EP
     run(py, "-m", "pip", "uninstall", "-y",
         "onnxruntime", "onnxruntime-gpu", "onnxruntime-directml")
-    run(py, "-m", "pip", "install", "--no-deps", ep + spec)
+    run(py, "-m", "pip", "install", "--uploaded-prior-to", CUTOFF,
+        "--no-deps", ep + spec)
 
     print("\n=== build venv ready ===")
     print("Build with:")

@@ -12,7 +12,7 @@ from .units import NOMINAL_DP
 
 APP_NAME = "Bubbler"
 ORG = "InPoint Automation Sp. z o.o."
-VERSION = "0.3.3"
+VERSION = "0.3.4"
 
 RADIUS = 9.0
 FONTSZ = 10.0
