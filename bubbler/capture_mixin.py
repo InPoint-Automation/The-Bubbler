@@ -47,6 +47,10 @@ def _rect_dist(rc, x, y):
     dy = max(rc[1] - y, 0.0, y - rc[3])
     return dx * dx + dy * dy
 
+# rows listed per toast
+TOAST_ROWS = 4
+
+
 class CaptureMixin:
     def _balloon_rows_warned(self, rows, cx, cy, rect, doubt):
         before = {id(d) for d in self.ledger}
@@ -62,11 +66,9 @@ class CaptureMixin:
         if not new:
             return
         main = new[0]
-        uid = main.get("uid")
-        text = "#%s  %s" % (main.get("bubble", "?"),
-                            main.get("feature") or tr('callout'))
-        more = ("  " + tr('(+%d more)') % (len(new) - 1)
-                if len(new) > 1 else "")
+        lines = [self._toast_line(d) for d in new[:TOAST_ROWS]]
+        if len(new) > TOAST_ROWS:
+            lines.append(tr('(+%d more)') % (len(new) - TOAST_ROWS))
 
         def correct():
             # match by identity, undo reuses uid
@@ -82,7 +84,23 @@ class CaptureMixin:
             # view not viewport, else scrolls
             stack = self._toasts = ToastStack(self.view)
         stack.ms, stack.cap = toast_timing(self.cfg)
-        stack.show_toast(text, correct, more)
+        stack.show_toast(lines[0], correct, details=lines[1:])
+
+    def _toast_line(self, d):
+        """`#12  Ø10 H7  →  Ø10.00 +0.015/-0.000`, sheet's string."""
+        feat = str(d.get("feature") or "").strip()
+        text = "#%s  %s" % (d.get("bubble", "?"), feat or tr('callout'))
+        try:
+            from .reportrow import Row
+            req = Row.from_ledger(
+                d, self.cfg,
+                units_of(self.cfg, getattr(self, "drawing", None))
+            ).requirement
+        except Exception:                    # never block a commit
+            req = ""
+        if req and req.replace(" ", "") != feat.replace(" ", ""):
+            text += u"  \u2192  " + req
+        return text
 
     def _active_hdr_field(self):
         ent = getattr(self, "_hdr_focus", None)

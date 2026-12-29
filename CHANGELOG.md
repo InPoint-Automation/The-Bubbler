@@ -1,5 +1,9 @@
 # Changelog
 
+### Version v0.3.5
+- Add the missing license files for the Windows 3D pack
+- Show toasts at the top center
+
 ### Version v0.3.4
 - Fix Windows and Linux CI
 

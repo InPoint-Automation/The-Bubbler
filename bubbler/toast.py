@@ -12,7 +12,7 @@ from .i18n import tr
 TOAST_MS = 2500
 MAX_VISIBLE = 6
 _GAP = 6
-TEXT_MAX_PX = 360
+TEXT_MAX_PX = 520
 
 
 def toast_timing(cfg):
@@ -30,7 +30,7 @@ def toast_timing(cfg):
 
 
 class _Toast(QFrame):
-    def __init__(self, stack, text, on_correct, suffix=""):
+    def __init__(self, stack, text, on_correct, suffix="", details=()):
         super().__init__(stack.host)
         self.setObjectName("bubblerToast")
         self.setFrameShape(QFrame.StyledPanel)
@@ -41,10 +41,14 @@ class _Toast(QFrame):
         self.label = QLabel()
         fm = self.label.fontMetrics()
         room = TEXT_MAX_PX - (fm.horizontalAdvance(suffix) if suffix else 0)
-        shown = fm.elidedText(text, Qt.ElideRight, max(room, 40)) + suffix
-        self.label.setText(shown)
-        if shown != text + suffix:
-            self.label.setToolTip(text + suffix)
+        full = [text + suffix] + [str(x) for x in details]
+        shown = [fm.elidedText(text, Qt.ElideRight, max(room, 40)) + suffix]
+        # one row per line
+        shown += [fm.elidedText(x, Qt.ElideRight, TEXT_MAX_PX)
+                  for x in full[1:]]
+        self.label.setText("\n".join(shown))
+        if shown != full:
+            self.label.setToolTip("\n".join(full))
         lay.addWidget(self.label)
         self.btn = QPushButton(tr('Correct...'))
         self.btn.clicked.connect(lambda: stack._correct(self, on_correct))
@@ -67,8 +71,8 @@ class ToastStack(QObject):
         self._held = False
         host.installEventFilter(self)
 
-    def show_toast(self, text, on_correct, suffix=""):
-        t = _Toast(self, text, on_correct, suffix)
+    def show_toast(self, text, on_correct, suffix="", details=()):
+        t = _Toast(self, text, on_correct, suffix, details)
         self.toasts.append(t)
         while len(self.toasts) > self.cap:
             self._drop(self.toasts[0])
@@ -106,13 +110,13 @@ class ToastStack(QObject):
     def _layout(self):
         vp = getattr(self.host, "viewport", None)
         area = vp().geometry() if callable(vp) else self.host.rect()
-        y = area.bottom() - _GAP
+        # top centre, newest first
+        y = area.top() + _GAP
         for t in reversed(self.toasts):
             t.adjustSize()
-            y -= t.height()
-            t.move(max(area.left() + _GAP,
-                       area.right() - t.width() - _GAP * 2), y)
-            y -= _GAP
+            x = area.left() + (area.width() - t.width()) // 2
+            t.move(max(area.left() + _GAP, x), y)
+            y += t.height() + _GAP
 
     def eventFilter(self, obj, e):
         et = e.type()
